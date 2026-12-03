@@ -35,7 +35,7 @@ void vm_load_palette(SCRIPT_CTX * THIS, UBYTE mask, UBYTE options) VM_CALL {
                     DMG_palette[1] = DMGPal;
                     if (is_commit) OBP0_REG = DMGPal;
                 }
-            } else if (nb == 1) {
+            } else {
                 if (is_spr) {
                     DMGPal = ReadBankedUBYTE((void *)sour, bank);
                     DMG_palette[2] = DMGPal;

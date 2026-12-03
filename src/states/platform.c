@@ -1332,7 +1332,7 @@ static void move_and_collide(UBYTE mask)
             }
             PLAYER.pos.y = new_y;
         }
-        else if (plat_delta_y < 0)
+        else
         {
             // Moving Upward
             UBYTE tile_y = SUBPX_TO_TILE(new_y + PLAYER.bounds.top);
