@@ -9,6 +9,7 @@
 #include "vm.h"
 #include "events.h"
 #include "music_manager.h"
+extern uint8_t music_play_isr_pause;
 #include "data_manager.h"
 #ifdef BATTERYLESS
     #include "bankdata.h"
@@ -122,12 +123,23 @@ UBYTE data_load(UBYTE slot) BANKED {
     if (SIGN_BY_PTR(save_data) != save_signature) return FALSE;
     // seek to the first block
     save_data += sizeof(save_signature) + sizeof(save_blob_size);
+    // The timer can read the track bank and pointer between block copies.
+    uint8_t was_paused = music_play_isr_pause;
+    music_play_isr_pause = TRUE;
     // load blocks
     for(const save_point_t * point = save_points; (point->target); point++) {
         // check chunk size
-        if (*(size_t*)save_data != point->size) return FALSE; else save_data += sizeof(point->size);
+        if (*(size_t*)save_data != point->size) {
+            music_play_isr_pause = was_paused;
+            return FALSE;
+        }
+        save_data += sizeof(point->size);
         // check chunk id
-        if (*(uint8_t*)save_data != point->id) return FALSE; else save_data += sizeof(point->id);
+        if (*(uint8_t*)save_data != point->id) {
+            music_play_isr_pause = was_paused;
+            return FALSE;
+        }
+        save_data += sizeof(point->id);
         // copy chunk data
         memcpy(point->target, save_data, point->size);
         save_data += point->size;
@@ -138,6 +150,8 @@ UBYTE data_load(UBYTE slot) BANKED {
     } else {
         music_sound_cut();
     }
+    // The saved track bank determines whether playback restarts.
+    music_play_isr_pause = FALSE;
     return TRUE;
 }
 
