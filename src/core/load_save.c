@@ -150,7 +150,8 @@ UBYTE data_load(UBYTE slot) BANKED {
     } else {
         music_sound_cut();
     }
-    music_play_isr_pause = was_paused;
+    // The saved track bank determines whether playback restarts.
+    music_play_isr_pause = FALSE;
     return TRUE;
 }
 
