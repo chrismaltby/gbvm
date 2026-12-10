@@ -604,7 +604,7 @@ UBYTE ui_run_menu(menu_item_t * start_item, UBYTE bank, UBYTE options, UBYTE cou
 void ui_run_modal(UBYTE wait_flags) BANKED {
     UBYTE fail;
     input_update();
-    do {
+    while (TRUE) {
         fail = FALSE;
 
         if (wait_flags & UI_WAIT_WINDOW)
@@ -633,5 +633,5 @@ void ui_run_modal(UBYTE wait_flags) BANKED {
         game_time++;
         wait_vbl_done();
         input_update();
-    } while (fail);
+    }
 }

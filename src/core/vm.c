@@ -40,12 +40,12 @@ const void * vm_exception_params_offset;
 // then you may declare it without params at all bacause caller clears stack - that is safe
 
 // call absolute instruction
-void vm_call(SCRIPT_CTX * THIS, UBYTE * pc) OLDCALL BANKED {
+void vm_call(SCRIPT_CTX * THIS, UBYTE * pc) VM_CALL {
     *(THIS->stack_ptr++) = (UWORD)THIS->PC;
     THIS->PC = pc;
 }
 // return instruction returns to a point where call was invoked
-void vm_ret(SCRIPT_CTX * THIS, UBYTE n) OLDCALL BANKED {
+void vm_ret(SCRIPT_CTX * THIS, UBYTE n) VM_CALL {
     // pop VM PC from VM stack
     THIS->stack_ptr--;
     THIS->PC = (const UBYTE *)*(THIS->stack_ptr);
@@ -53,14 +53,14 @@ void vm_ret(SCRIPT_CTX * THIS, UBYTE n) OLDCALL BANKED {
 }
 
 // far call to another bank
-void vm_call_far(SCRIPT_CTX * THIS, UBYTE bank, UBYTE * pc) OLDCALL BANKED {
+void vm_call_far(SCRIPT_CTX * THIS, UBYTE bank, UBYTE * pc) VM_CALL {
     *(THIS->stack_ptr++) = (UWORD)THIS->PC;
     *(THIS->stack_ptr++) = THIS->bank;
     THIS->PC = pc;
     THIS->bank = bank;
 }
 // ret from far call
-void vm_ret_far(SCRIPT_CTX * THIS, UBYTE n) OLDCALL BANKED {
+void vm_ret_far(SCRIPT_CTX * THIS, UBYTE n) VM_CALL {
     THIS->stack_ptr--;
     THIS->bank = (UBYTE)(*(THIS->stack_ptr));
     THIS->stack_ptr--;
@@ -71,17 +71,17 @@ void vm_ret_far(SCRIPT_CTX * THIS, UBYTE n) OLDCALL BANKED {
 // you can also invent calling convention and pass parameters to scripts on VM stack,
 // make a library of scripts and so on
 // pushes word onto VM stack
-void vm_push(SCRIPT_CTX * THIS, UWORD value) OLDCALL BANKED {
+void vm_push(SCRIPT_CTX * THIS, UWORD value) VM_CALL {
     *(THIS->stack_ptr++) = value;
 }
 // cleans up to n words from stack and returns last one
-UWORD vm_pop(SCRIPT_CTX * THIS, UBYTE n) OLDCALL BANKED {
+UWORD vm_pop(SCRIPT_CTX * THIS, UBYTE n) VM_CALL {
     if (n) THIS->stack_ptr -= n;
     return *(THIS->stack_ptr);
 }
 
 // loop absolute, callee cleanups stack
-void vm_loop(SCRIPT_CTX * THIS, INT16 idx, UINT8 * pc, UBYTE n) OLDCALL BANKED {
+void vm_loop(SCRIPT_CTX * THIS, INT16 idx, UINT8 * pc, UBYTE n) VM_CALL {
     UWORD * counter;
     if (idx < 0) counter = THIS->stack_ptr + idx; else counter = script_memory + idx;
     if (*counter) {
@@ -92,7 +92,7 @@ void vm_loop(SCRIPT_CTX * THIS, INT16 idx, UINT8 * pc, UBYTE n) OLDCALL BANKED {
 }
 
 // switch
-void vm_switch(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, INT16 idx, UBYTE size, UBYTE n) OLDCALL NONBANKED {
+void vm_switch(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, INT16 idx, UBYTE size, UBYTE n) VM_CALL_NONBANKED {
     dummy0; dummy1; // suppress warnings
     INT16 value, * table;
 
@@ -114,18 +114,18 @@ void vm_switch(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, INT16 idx, U
 }
 
 // jump absolute
-void vm_jump(SCRIPT_CTX * THIS, UBYTE * pc) OLDCALL BANKED {
+void vm_jump(SCRIPT_CTX * THIS, UBYTE * pc) VM_CALL {
     THIS->PC = pc;
 }
 
-UBYTE wait_frames(void * THIS, UBYTE start, UWORD * stack_frame) OLDCALL BANKED {
+UBYTE wait_frames(void * THIS, UBYTE start, UWORD * stack_frame) VM_CALL {
     // we allocate one local variable (just write ahead of VM stack pointer, we have no interrupts, our local variables won't get spoiled)
     if (start) *((SCRIPT_CTX *)THIS)->stack_ptr = stack_frame[0] + 1; // Store the number of frames to wait
     // check wait condition
     return ((--*((SCRIPT_CTX *)THIS)->stack_ptr) != 0) ? ((SCRIPT_CTX *)THIS)->waitable = TRUE, (UBYTE)FALSE : (UBYTE)TRUE;
 }
 // calls C handler until it returns true; callee cleanups stack
-void vm_invoke(SCRIPT_CTX * THIS, UBYTE bank, UBYTE * fn, UBYTE nparams, INT16 idx) OLDCALL BANKED {
+void vm_invoke(SCRIPT_CTX * THIS, UBYTE bank, UBYTE * fn, UBYTE nparams, INT16 idx) VM_CALL {
     UWORD * stack_frame = (idx < 0) ? THIS->stack_ptr + idx : script_memory + idx;
     // update function pointer
     UBYTE start = ((THIS->update_fn != fn) || (THIS->update_fn_bank != bank)) ? THIS->update_fn = fn, THIS->update_fn_bank = bank, (UBYTE)TRUE : (UBYTE)FALSE;
@@ -140,7 +140,7 @@ void vm_invoke(SCRIPT_CTX * THIS, UBYTE bank, UBYTE * fn, UBYTE nparams, INT16 i
 }
 
 // runs script in a new thread
-void vm_beginthread(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, UBYTE bank, UBYTE * pc, INT16 idx, UBYTE nargs) OLDCALL NONBANKED {
+void vm_beginthread(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, UBYTE bank, UBYTE * pc, INT16 idx, UBYTE nargs) VM_CALL_NONBANKED {
     dummy0; dummy1;
     UWORD * A;
     if (idx < 0) A = THIS->stack_ptr + idx; else A = script_memory + idx;
@@ -160,13 +160,13 @@ void vm_beginthread(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, UBYTE b
     }
 }
 //
-void vm_join(SCRIPT_CTX * THIS, INT16 idx) OLDCALL BANKED {
+void vm_join(SCRIPT_CTX * THIS, INT16 idx) VM_CALL {
     UWORD * A;
     if (idx < 0) A = THIS->stack_ptr + idx; else A = script_memory + idx;
     if (!(*A >> 8)) THIS->PC -= (INSTRUCTION_SIZE + sizeof(idx)), THIS->waitable = TRUE;
 }
 //
-void vm_terminate(SCRIPT_CTX * THIS, INT16 idx) OLDCALL BANKED {
+void vm_terminate(SCRIPT_CTX * THIS, INT16 idx) VM_CALL {
     UWORD * A;
     if (idx < 0) A = THIS->stack_ptr + idx; else A = script_memory + idx;
     script_terminate((UBYTE)(*A));
@@ -175,7 +175,7 @@ void vm_terminate(SCRIPT_CTX * THIS, INT16 idx) OLDCALL BANKED {
 // if condition; compares two arguments on VM stack
 // idxA, idxB point to arguments to compare
 // negative indexes are parameters on the top of VM stack, positive - absolute indexes in stack[] array
-void vm_if(SCRIPT_CTX * THIS, UBYTE condition, INT16 idxA, INT16 idxB, UBYTE * pc, UBYTE n) OLDCALL BANKED {
+void vm_if(SCRIPT_CTX * THIS, UBYTE condition, INT16 idxA, INT16 idxB, UBYTE * pc, UBYTE n) VM_CALL {
     INT16 A, B;
     if (idxA < 0) A = *(THIS->stack_ptr + idxA); else A = script_memory[idxA];
     if (idxB < 0) B = *(THIS->stack_ptr + idxB); else B = script_memory[idxB];
@@ -194,7 +194,7 @@ void vm_if(SCRIPT_CTX * THIS, UBYTE condition, INT16 idxA, INT16 idxB, UBYTE * p
 // if condition; compares argument on VM stack with an immediate value
 // idxA point to arguments to compare, B is a value
 // negative indexes are parameters on the top of VM stack, positive - absolute indexes in stack[] array
-void vm_if_const(SCRIPT_CTX * THIS, UBYTE condition, INT16 idxA, INT16 B, UBYTE * pc, UBYTE n) OLDCALL BANKED {
+void vm_if_const(SCRIPT_CTX * THIS, UBYTE condition, INT16 idxA, INT16 B, UBYTE * pc, UBYTE n) VM_CALL {
     INT16 A;
     if (idxA < 0) A = *(THIS->stack_ptr + idxA); else A = script_memory[idxA];
     UBYTE res = FALSE;
@@ -211,41 +211,41 @@ void vm_if_const(SCRIPT_CTX * THIS, UBYTE condition, INT16 idxA, INT16 B, UBYTE 
 }
 // pushes value from VM stack onto VM stack
 // if idx >= 0 then idx is absolute, else idx is relative to VM stack pointer
-void vm_push_value(SCRIPT_CTX * THIS, INT16 idx) OLDCALL BANKED {
+void vm_push_value(SCRIPT_CTX * THIS, INT16 idx) VM_CALL {
     *(THIS->stack_ptr) = *((idx < 0) ? (THIS->stack_ptr + idx) : (script_memory + idx));
     THIS->stack_ptr++;
 }
 // pushes a value on VM stack or a global indirectly from an index in the variable on VM stack or in a global onto VM stack
-void vm_push_value_ind(SCRIPT_CTX * THIS, INT16 idx) OLDCALL BANKED {
+void vm_push_value_ind(SCRIPT_CTX * THIS, INT16 idx) VM_CALL {
     idx = *((idx < 0) ? (THIS->stack_ptr + idx) : (script_memory + idx));
     *(THIS->stack_ptr) = *((idx < 0) ? (THIS->stack_ptr + idx) : (script_memory + idx));
     THIS->stack_ptr++;
 }
 // translates idx into absolute index and pushes result to VM stack
 // if idx >= 0 then idx it is pushed as is, else idx is translated into the absolute index from the beginning of script_memory[]
-void vm_push_reference(SCRIPT_CTX * THIS, INT16 idx) OLDCALL BANKED {
+void vm_push_reference(SCRIPT_CTX * THIS, INT16 idx) VM_CALL {
     *(THIS->stack_ptr) = ((idx < 0) ? ((((UWORD)(THIS->stack_ptr) - (UWORD)script_memory) >> 1) + idx) : idx);
     THIS->stack_ptr++;
 }
 // manipulates VM stack pointer
-void vm_reserve(SCRIPT_CTX * THIS, INT8 ofs) OLDCALL BANKED {
+void vm_reserve(SCRIPT_CTX * THIS, INT8 ofs) VM_CALL {
     THIS->stack_ptr += ofs;
 }
 // sets value on stack indexed by idxA to value on stack indexed by idxB
-void vm_set(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB) OLDCALL BANKED {
+void vm_set(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB) VM_CALL {
     INT16 * A, * B;
     if (idxA < 0) A = THIS->stack_ptr + idxA; else A = script_memory + idxA;
     if (idxB < 0) B = THIS->stack_ptr + idxB; else B = script_memory + idxB;
     *A = *B;
 }
 // sets value on stack indexed by idx to value
-void vm_set_const(SCRIPT_CTX * THIS, INT16 idx, UWORD value) OLDCALL BANKED {
+void vm_set_const(SCRIPT_CTX * THIS, INT16 idx, UWORD value) VM_CALL {
     UWORD * A;
     if (idx < 0) A = THIS->stack_ptr + idx; else A = script_memory + idx;
     *A = value;
 }
 // sets value on stack indexed by idxA to value on stack indexed by idxB
-void vm_get_tlocal(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB) OLDCALL BANKED {
+void vm_get_tlocal(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB) VM_CALL {
     INT16 * A, * B;
     if (idxA < 0) A = THIS->stack_ptr + idxA; else A = script_memory + idxA;
     if (idxB < 0) B = THIS->stack_ptr + idxB; else B = THIS->base_addr + idxB;
@@ -253,7 +253,7 @@ void vm_get_tlocal(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB) OLDCALL BANKED {
 }
 // rpn calculator; must be NONBANKED because we access VM bytecode
 // dummy parameters are needed to make nonbanked function to be compatible with banked call
-void vm_rpn(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS) OLDCALL NONBANKED {
+void vm_rpn(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS) VM_CALL_NONBANKED {
     dummy0; dummy1; // suppress warnings
     INT16 * A, * B, * ARGS;
     INT16 idx;
@@ -382,23 +382,13 @@ void vm_rpn(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS) OLDCALL NONBANK
     }
 }
 
-void vm_test_terminate(SCRIPT_CTX * THIS, UBYTE flags) OLDCALL BANKED {
-    THIS;
-    if (flags & 1) wait_vbl_done();
-#if defined(__SDCC)
-__asm
-        ld b, b
-__endasm;
-#endif
-}
-
 // puts context into a waitable state
-void vm_idle(SCRIPT_CTX * THIS) OLDCALL BANKED {
+void vm_idle(SCRIPT_CTX * THIS) VM_CALL {
     THIS->waitable = TRUE;
 }
 
 // gets int8 or int16 by far address
-void vm_get_far(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, INT16 idxA, UBYTE size, UBYTE bank, UBYTE * addr) OLDCALL NONBANKED {
+void vm_get_far(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, INT16 idxA, UBYTE size, UBYTE bank, UBYTE * addr) VM_CALL_NONBANKED {
     dummy0; dummy1;
     UINT16 * A;
     if (idxA < 0) A = THIS->stack_ptr + idxA; else A = script_memory + idxA;
@@ -407,21 +397,21 @@ void vm_get_far(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, INT16 idxA,
 }
 
 // initializes random number generator
-void vm_init_rng(SCRIPT_CTX * THIS, INT16 idx) OLDCALL BANKED {
+void vm_init_rng(SCRIPT_CTX * THIS, INT16 idx) VM_CALL {
     UINT16 * A;
     if (idx < 0) A = THIS->stack_ptr + idx; else A = script_memory + idx;
     initrand(*A);
 }
 
 // sets value on stack indexed by idx to random value from given range 0 <= n < limit, mask is calculated by macro
-void vm_rand(SCRIPT_CTX * THIS, INT16 idx, UINT16 min, UINT16 limit) OLDCALL BANKED {
+void vm_rand(SCRIPT_CTX * THIS, INT16 idx, UINT16 min, UINT16 limit) VM_CALL {
     UINT16 * A;
     if (idx < 0) A = THIS->stack_ptr + idx; else A = script_memory + idx;
     *A = (randw() % limit) + min;
 }
 
 // rate limit, jump to label if the last execution of the same instruction was less than N frames ago, otherwise update last execution time
-void vm_rate_limit_const(SCRIPT_CTX * THIS, UWORD n_frames, INT16 idxA, UBYTE * pc) OLDCALL BANKED {
+void vm_rate_limit_const(SCRIPT_CTX * THIS, UWORD n_frames, INT16 idxA, UBYTE * pc) VM_CALL {
     UINT16 *A;
     if (idxA < 0) A = THIS->stack_ptr + idxA; else A = script_memory + idxA;
     if ((UINT16)(sys_time - *A) >= 0x8000u) {
@@ -432,20 +422,20 @@ void vm_rate_limit_const(SCRIPT_CTX * THIS, UWORD n_frames, INT16 idxA, UBYTE * 
 }
 
 // sets lock flag for current context
-void vm_lock(SCRIPT_CTX * THIS) OLDCALL BANKED {
+void vm_lock(SCRIPT_CTX * THIS) VM_CALL {
     THIS->lock_count++;
     vm_lock_state++;
 }
 
 // resets lock flag for current context
-void vm_unlock(SCRIPT_CTX * THIS) OLDCALL BANKED {
+void vm_unlock(SCRIPT_CTX * THIS) VM_CALL {
     if (THIS->lock_count == 0) return;
     THIS->lock_count--;
     vm_lock_state--;
 }
 
 // raises VM exception
-void vm_raise(SCRIPT_CTX * THIS, UBYTE code, UBYTE size) OLDCALL BANKED {
+void vm_raise(SCRIPT_CTX * THIS, UBYTE code, UBYTE size) VM_CALL {
     vm_exception_code = code;
     vm_exception_params_length = size;
     vm_exception_params_bank = THIS->bank;
@@ -454,7 +444,7 @@ void vm_raise(SCRIPT_CTX * THIS, UBYTE code, UBYTE size) OLDCALL BANKED {
 }
 
 // sets variable indirect
-void vm_set_indirect(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB) OLDCALL BANKED {
+void vm_set_indirect(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB) VM_CALL {
     INT16 * A, * B;
     // get target address indirect
     if (idxA < 0) A = THIS->stack_ptr + idxA; else A = script_memory + idxA;
@@ -465,7 +455,7 @@ void vm_set_indirect(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB) OLDCALL BANKED {
     *A = *B;
 }
 // sets variable indirect
-void vm_get_indirect(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB) OLDCALL BANKED {
+void vm_get_indirect(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB) VM_CALL {
     INT16 * A, * B;
     // get target address
     if (idxA < 0) A = THIS->stack_ptr + idxA; else A = script_memory + idxA;
@@ -476,181 +466,22 @@ void vm_get_indirect(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB) OLDCALL BANKED {
     *A = *B;
 }
 // returns "loaded" flag and reset it
-void vm_poll_loaded(SCRIPT_CTX * THIS, INT16 idx) OLDCALL BANKED {
+void vm_poll_loaded(SCRIPT_CTX * THIS, INT16 idx) VM_CALL {
     UWORD * A;
     if (idx < 0) A = THIS->stack_ptr + idx; else A = script_memory + idx;
     *A = vm_loaded_state;
     vm_loaded_state = FALSE;
 }
-// call native function by far pointer;
-void vm_call_native(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, UINT8 bank, const void * ptr) OLDCALL NONBANKED NAKED {
-    dummy0; dummy1; THIS; bank; ptr; // suppress warnings
-#if defined(__SDCC) && defined(NINTENDO)
-__asm
-        ldhl sp, #8
-        ld a, (hl+)
-        ldh (__current_bank), a
-        ld (_rROMB0), a
-        ld a, (hl+)
-        ld h, (hl)
-        ld l, a
-        jp (hl)
-__endasm;
-#endif
-}
-// call the inlined native code by THIS->PC
-void vm_asm(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS) OLDCALL NONBANKED NAKED {
-    dummy0; dummy1; THIS; // suppress warnings
-#if defined(__SDCC) && defined(NINTENDO)
-__asm
-        ldhl sp, #6
-        ld a, (hl+)
-        ld h, (hl)
-        ld l, a                 ; hl contains THIS
-
-        push hl
-
-        inc hl
-        inc hl
-        ld a, (hl-)             ; a contains THIS->bank
-        ldh (__current_bank), a
-        ld (_rROMB0), a         ; switch bank with script
-        ld a, (hl-)
-        ld l, (hl)
-        ld h, a                 ; hl contains THIS->PC
-
-        rst 0x20                ; call hl, new PC returned on stack
-
-        pop de                  ; de contains the new PC
-
-        pop hl                  ; hl contains THIS
-
-        ld (hl), e
-        inc hl
-        ld (hl), d              ; save new PC to THIS->PC
-        ret
-__endasm;
-#endif
-}
 // memset for VM variables
-void vm_memset(SCRIPT_CTX * THIS, INT16 idx, INT16 value, INT16 count) OLDCALL BANKED {
+void vm_memset(SCRIPT_CTX * THIS, INT16 idx, INT16 value, INT16 count) VM_CALL {
     for (INT16 i = 0, *v = VM_REF_TO_PTR(idx); i != count; i++) *v++ = value;
- }
+}
 // memcpy for VM variables
-void vm_memcpy(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB, INT16 count) OLDCALL BANKED {
-    memcpy(VM_REF_TO_PTR(idxA), VM_REF_TO_PTR(idxB), count << 1);
+void vm_memcpy(SCRIPT_CTX * THIS, INT16 idxA, INT16 idxB, INT16 count) VM_CALL {
+    memmove(VM_REF_TO_PTR(idxA), VM_REF_TO_PTR(idxB), count << 1);
 }
 
-// executes one step in the passed context
-// return zero if script end
-// VM_STEP must not be called from outside, but not declared static, because the symbol address is required for the GBStudio debugger
-static FASTUBYTE current_fn_bank;
-static FASTUBYTE current_fn_nargs;
-static UINT16 current_sp;
-UBYTE VM_STEP(SCRIPT_CTX * CTX) NAKED NONBANKED STEP_FUNC_ATTR {
-    CTX;
-#if defined(__SDCC) && defined(NINTENDO)
-__asm
-        ld b, d
-        ld c, e                 ; bc = THIS
-
-        ld a, (de)
-        ld l, a
-        inc de
-        ld a, (de)
-        ld h, a                 ; hl offset of the script
-        inc de
-
-        ld a, (de)              ; bank of the script
-        ldh (__current_bank), a
-        ld (_rROMB0), a         ; switch bank with vm code
-
-        ld a, (hl+)             ; load current instruction and return if terminator
-        or a
-        ret z                   ; exit if VM_STOP encountered
-
-        ld (_current_sp), sp
-
-        push bc                 ; store bc == THIS
-        push hl
-
-        ld h, #0
-        ld l, a
-        add hl, hl
-        add hl, hl              ; hl = instruction * sizeof(SCRIPT_CMD)
-        dec hl
-        ld de, #_script_cmds
-        add hl, de              ; hl = &script_cmds[instruction].args_len
-
-        ld a, (hl-)
-        ldh (_current_fn_nargs), a
-        ld a, (hl-)
-        ldh (_current_fn_bank), a
-        ld a, (hl-)
-        ld b, a
-        ld c, (hl)              ; bc = fn
-
-        pop hl                  ; hl points to the next VM instruction or a first byte of the args
-        ldh a, (_current_fn_nargs)
-        srl a
-        jr nc, 4$               ; d is even?
-        ld d, (hl)              ; copy one arg onto stack
-        inc hl
-        push de
-        inc sp
-4$:
-        jr z, 1$                ; only one arg?
-2$:
-        ld d, (hl)
-        inc hl
-        ld e, (hl)
-        inc hl
-        push de
-        dec a
-        jr nz, 2$               ; loop through remaining args, copy 2 bytes at a time
-1$:
-        ld d, h
-        ld e, l                 ; de points to the next VM instruction
-
-        ld hl, #_current_sp
-        ld a, (hl+)
-        ld h, (hl)
-        ld l, a
-        dec hl
-
-        ld a, (hl-)
-        ld l, (hl)
-        ld h, a                 ; hl = THIS
-
-        push hl                 ; pushing THIS
-
-        ld a, e
-        ld (hl+), a
-        ld (hl), d              ; PC = PC + sizeof(instruction) + args_len
-
-        ld hl, #_current_sp
-        ld a, (hl+)
-        ld h, (hl)
-        ld l, a
-        push hl                 ; not used
-        push hl                 ; SP to restore
-
-        ldh a, (_current_fn_bank)   ; a = script_bank
-        ldh (__current_bank), a
-        ld (_rROMB0), a         ; switch bank with functions
-
-        ld h, b                 ; restore function pointer
-        ld l, c
-        rst 0x20                ; call hl
-
-        pop hl
-        ld sp, hl
-
-        ld a, #1                ; instruction executed
-        ret
-__endasm;
-#endif
-}
+UBYTE VM_STEP(SCRIPT_CTX * CTX) NAKED NONBANKED STEP_FUNC_ATTR;
 
 // global shared script memory
 UWORD script_memory[VM_HEAP_SIZE + (VM_MAX_CONTEXTS * VM_CONTEXT_STACK_SIZE)];

@@ -32,13 +32,13 @@ inline int8_t COS(uint8_t A) {
 }
 
 inline void upoint_translate_angle(upoint16_t *point, uint8_t angle, uint8_t speed) {
-    point->x += ((int16_t)(SIN(angle) * (speed)) >> 7);
-    point->y -= ((int16_t)(COS(angle) * (speed)) >> 7);
+    point->x += (((int16_t)SIN(angle) * (speed)) >> 7);
+    point->y -= (((int16_t)COS(angle) * (speed)) >> 7);
 }
 
 inline void point_translate_angle_to_delta(point16_t *point, uint8_t angle, uint8_t speed) {
-    point->x =  ((int16_t)(SIN(angle) * (speed)) >> 7);
-    point->y = -((int16_t)(COS(angle) * (speed)) >> 7);
+    point->x =  (((int16_t)SIN(angle) * (speed)) >> 7);
+    point->y = -(((int16_t)COS(angle) * (speed)) >> 7);
 }
 
 #endif

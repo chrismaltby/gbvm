@@ -91,7 +91,7 @@ static const unsigned char * load_text(const unsigned char * s, INT16 * args) NO
 }
 
 // renders UI text into buffer
-void vm_load_text(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, UBYTE nargs) OLDCALL NONBANKED {
+void vm_load_text(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, UBYTE nargs) VM_CALL_NONBANKED {
     dummy0; dummy1; // suppress warnings
     SWITCH_ROM(THIS->bank);
     const INT16 * sargs = THIS->PC;
@@ -104,7 +104,7 @@ void vm_load_text(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, UBYTE nar
 }
 
 // renders UI text into buffer indirectly
-void vm_load_text_ex(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, UBYTE n) OLDCALL NONBANKED {
+void vm_load_text_ex(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, UBYTE n) VM_CALL_NONBANKED {
     dummy0; dummy1; // suppress warnings
     INT16* arg0 = VM_REF_TO_PTR(FN_ARG0);
     SWITCH_ROM(*(UBYTE *)(arg0));
@@ -113,7 +113,7 @@ void vm_load_text_ex(DUMMY0_t dummy0, DUMMY1_t dummy1, SCRIPT_CTX * THIS, UBYTE 
 }
 
 // start displaying text
-void vm_display_text(SCRIPT_CTX * THIS, UBYTE options, UBYTE start_tile) OLDCALL BANKED {
+void vm_display_text(SCRIPT_CTX * THIS, UBYTE options, UBYTE start_tile) VM_CALL {
     THIS;
 
     INPUT_RESET;
@@ -139,7 +139,7 @@ void vm_display_text(SCRIPT_CTX * THIS, UBYTE options, UBYTE start_tile) OLDCALL
 }
 
 // switch text rendering to window or background
-void vm_switch_text_layer(SCRIPT_CTX * THIS, UBYTE target) OLDCALL BANKED {
+void vm_switch_text_layer(SCRIPT_CTX * THIS, UBYTE target) VM_CALL {
     THIS;
     if (target)
         text_render_layer = UI_TEXT_LAYER_WIN;
@@ -148,13 +148,13 @@ void vm_switch_text_layer(SCRIPT_CTX * THIS, UBYTE target) OLDCALL BANKED {
 }
 
 // set position of overlayed window
-void vm_overlay_setpos(SCRIPT_CTX * THIS, UBYTE pos_x, UBYTE pos_y) OLDCALL BANKED {
+void vm_overlay_setpos(SCRIPT_CTX * THIS, UBYTE pos_x, UBYTE pos_y) VM_CALL {
     THIS;
     ui_set_pos(pos_x << 3, pos_y << 3);
 }
 
 // wait until overlay window reaches destination
-void vm_overlay_wait(SCRIPT_CTX * THIS, UBYTE is_modal, UBYTE wait_flags) OLDCALL BANKED {
+void vm_overlay_wait(SCRIPT_CTX * THIS, UBYTE is_modal, UBYTE wait_flags) VM_CALL {
     if (is_modal) {
         ui_run_modal(wait_flags);
         return;
@@ -179,7 +179,7 @@ void vm_overlay_wait(SCRIPT_CTX * THIS, UBYTE is_modal, UBYTE wait_flags) OLDCAL
 }
 
 // set position of overlayed window
-void vm_overlay_move_to(SCRIPT_CTX * THIS, UBYTE pos_x, UBYTE pos_y, BYTE speed) OLDCALL BANKED {
+void vm_overlay_move_to(SCRIPT_CTX * THIS, UBYTE pos_x, UBYTE pos_y, BYTE speed) VM_CALL {
     THIS;
     if (speed == UI_IN_SPEED) {
         speed = text_in_speed;
@@ -190,7 +190,7 @@ void vm_overlay_move_to(SCRIPT_CTX * THIS, UBYTE pos_x, UBYTE pos_y, BYTE speed)
 }
 
 // set autoscroll parameters
-void vm_overlay_set_scroll(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE color) OLDCALL BANKED {
+void vm_overlay_set_scroll(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE color) VM_CALL {
     THIS;
     text_scroll_layer = UI_TEXT_LAYER_WIN;
     text_scroll_x = x;
@@ -200,7 +200,7 @@ void vm_overlay_set_scroll(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h
 }
 
 // clears overlay window
-void vm_overlay_clear(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE color, UBYTE options) OLDCALL BANKED {
+void vm_overlay_clear(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE color, UBYTE options) VM_CALL {
     THIS;
     text_bkg_fill = (color) ? TEXT_BKG_FILL_W : TEXT_BKG_FILL_B;
     if (options & UI_DRAW_FRAME) {
@@ -218,26 +218,26 @@ void vm_overlay_clear(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBY
 }
 
 // shows overlay
-void vm_overlay_show(SCRIPT_CTX * THIS, UBYTE pos_x, UBYTE pos_y, UBYTE color, UBYTE options) OLDCALL BANKED {
+void vm_overlay_show(SCRIPT_CTX * THIS, UBYTE pos_x, UBYTE pos_y, UBYTE color, UBYTE options) VM_CALL {
     THIS;
     if ((pos_x < DEVICE_SCREEN_WIDTH) && (pos_y < DEVICE_SCREEN_HEIGHT)) vm_overlay_clear(THIS, 0, 0, DEVICE_SCREEN_WIDTH - pos_x, DEVICE_SCREEN_HEIGHT - pos_y, color, options);
     ui_set_pos(pos_x << 3, pos_y << 3);
 }
 
-void vm_choice(SCRIPT_CTX * THIS, INT16 idx, UBYTE options, UBYTE count) OLDCALL BANKED {
+void vm_choice(SCRIPT_CTX * THIS, INT16 idx, UBYTE options, UBYTE count) VM_CALL {
     INT16 * v = VM_REF_TO_PTR(idx);
     *v = (count) ? ui_run_menu((menu_item_t *)(THIS->PC), THIS->bank, options, count, MAX(1, MIN(count, *v))) : 0;
     THIS->PC += sizeof(menu_item_t) * count;
 }
 
-void vm_set_font(SCRIPT_CTX * THIS, UBYTE font_index) OLDCALL BANKED {
+void vm_set_font(SCRIPT_CTX * THIS, UBYTE font_index) VM_CALL {
     THIS;
     vwf_current_font_idx = font_index;
     vwf_current_font_bank = ui_fonts[font_index].bank;
     MemcpyBanked(&vwf_current_font_desc, ui_fonts[font_index].ptr, sizeof(font_desc_t), vwf_current_font_bank);
 }
 
-void vm_overlay_scroll(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE color) OLDCALL BANKED {
+void vm_overlay_scroll(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE color) VM_CALL {
     THIS;
     UBYTE * base_addr = get_win_xy_addr(x, y);
 #ifdef CGB
@@ -266,7 +266,7 @@ void set_xy_win_submap_attributes(const UBYTE * source, UBYTE bank, UBYTE image_
     SWITCH_ROM(_save);
 }
 
-void vm_overlay_set_submap(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE scene_x, UBYTE scene_y) OLDCALL BANKED {
+void vm_overlay_set_submap(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE scene_x, UBYTE scene_y) VM_CALL {
     THIS;
     UWORD offset = (scene_y * image_tile_width) + scene_x;
 #ifdef CGB
@@ -277,7 +277,7 @@ void vm_overlay_set_submap(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h
     set_xy_win_submap(image_ptr + offset, image_bank, image_tile_width, x, y, w, h);
 }
 
-void vm_overlay_set_submap_ex(SCRIPT_CTX * THIS, INT16 params_idx) OLDCALL BANKED {
+void vm_overlay_set_submap_ex(SCRIPT_CTX * THIS, INT16 params_idx) VM_CALL {
     set_submap_params_t * params = VM_REF_TO_PTR(params_idx);
     UWORD offset = (params->scene_y * image_tile_width) + params->scene_x;
 #ifdef CGB
@@ -288,7 +288,7 @@ void vm_overlay_set_submap_ex(SCRIPT_CTX * THIS, INT16 params_idx) OLDCALL BANKE
     set_xy_win_submap(image_ptr + offset, image_bank, image_tile_width, params->x, params->y, params->w, params->h);
 }
 
-void vm_overlay_set_map(SCRIPT_CTX * THIS, INT16 idx, INT16 x_idx, INT16 y_idx, UBYTE bank, const background_t * background) OLDCALL BANKED {
+void vm_overlay_set_map(SCRIPT_CTX * THIS, INT16 idx, INT16 x_idx, INT16 y_idx, UBYTE bank, const background_t * background) VM_CALL {
     far_ptr_t tilemap;
     UBYTE x = *((x_idx < 0) ? THIS->stack_ptr + x_idx : script_memory + x_idx);
     UBYTE y = *((y_idx < 0) ? THIS->stack_ptr + y_idx : script_memory + y_idx);
@@ -310,7 +310,7 @@ void vm_overlay_set_map(SCRIPT_CTX * THIS, INT16 idx, INT16 x_idx, INT16 y_idx, 
     _map_tile_offset = 0;
 }
 
-void vm_set_text_sound(SCRIPT_CTX * THIS, UBYTE bank, UBYTE * offset, UBYTE channel_mask) OLDCALL BANKED {
+void vm_set_text_sound(SCRIPT_CTX * THIS, UBYTE bank, UBYTE * offset, UBYTE channel_mask) VM_CALL {
     THIS;
     text_sound_bank = bank;
     text_sound_data = offset;
