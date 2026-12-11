@@ -132,6 +132,9 @@ $(OBJDIR):
 $(TOP)$(OBJDIR)/%.o:	$(TOP)src/core/%.c
 	$(CC) $(CFLAGS) -Wf-MMD $(filter -Wf-ba%, $(subst .d,-Wf-ba,$(suffix $(<:%.c=%)))) -c -o $@ $<
 
+$(TOP)$(OBJDIR)/%.o:	$(TOP)src/core/%.s
+	$(CC) $(CFLAGS) -c -o $@ $<
+
 $(TOP)$(OBJDIR)/%.o:	$(TOP)src/core/$(PLAT)/%.c
 	$(CC) $(CFLAGS) -Wf-MMD $(filter -Wf-ba%, $(subst .d,-Wf-ba,$(suffix $(<:%.c=%)))) -c -o $@ $<
 
