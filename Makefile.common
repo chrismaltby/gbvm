@@ -46,6 +46,7 @@ CSRC = $(foreach dir,$(TOP)src,$(notdir $(wildcard $(dir)/*.c)))
 ACORE = $(foreach dir,$(TOP)src/core/$(PLAT),$(notdir $(wildcard $(dir)/*.s))) $(foreach dir,$(TOP)src/core,$(notdir $(wildcard $(dir)/*.s)))
 CCORE = $(foreach dir,$(TOP)src/core,$(notdir $(wildcard $(dir)/*.c))) $(foreach dir,$(TOP)src/core/$(PLAT),$(notdir $(wildcard $(dir)/*.c)))
 ASTATES = $(foreach dir,$(TOP)src/states/$(PLAT),$(notdir $(wildcard $(dir)/*.s))) $(foreach dir,$(TOP)src/states,$(notdir $(wildcard $(dir)/*.s)))
+ASTATES = $(foreach dir,$(TOP)src/states/$(PLAT),$(notdir $(wildcard $(dir)/*.s))) $(foreach dir,$(TOP)src/states,$(notdir $(wildcard $(dir)/*.s)))
 CSTATES = $(foreach dir,$(TOP)src/states,$(notdir $(wildcard $(dir)/*.c))) 
 
 ENGINE_OBJS = $(CSRC:%.c=$(TOP)$(OBJDIR)/%.o) \
@@ -130,6 +131,9 @@ $(OBJDIR):
 
 $(TOP)$(OBJDIR)/%.o:	$(TOP)src/core/%.c
 	$(CC) $(CFLAGS) -Wf-MMD $(filter -Wf-ba%, $(subst .d,-Wf-ba,$(suffix $(<:%.c=%)))) -c -o $@ $<
+
+$(TOP)$(OBJDIR)/%.o:	$(TOP)src/core/%.s
+	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(TOP)$(OBJDIR)/%.o:	$(TOP)src/core/$(PLAT)/%.c
 	$(CC) $(CFLAGS) -Wf-MMD $(filter -Wf-ba%, $(subst .d,-Wf-ba,$(suffix $(<:%.c=%)))) -c -o $@ $<
