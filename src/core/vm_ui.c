@@ -36,7 +36,7 @@ typedef struct set_submap_params_t {
 void ui_draw_frame(UBYTE x, UBYTE y, UBYTE width, UBYTE height) BANKED;
 
 extern UBYTE _itoa_fmt_len;
-UBYTE itoa_fmt(INT16 v, UBYTE * d) OLDCALL BANKED PRESERVES_REGS(b, c);
+UBYTE itoa_fmt(INT16 v, UBYTE * d) OLDCALL BANKED;
 
 inline UBYTE itoa_format(INT16 v, UBYTE * d, UBYTE dlen) {
     _itoa_fmt_len = dlen;
@@ -141,7 +141,10 @@ void vm_display_text(SCRIPT_CTX * THIS, UBYTE options, UBYTE start_tile) VM_CALL
 // switch text rendering to window or background
 void vm_switch_text_layer(SCRIPT_CTX * THIS, UBYTE target) VM_CALL {
     THIS;
-    if (target) text_render_base_addr = GetWinAddr(); else text_render_base_addr = GetBkgAddr();
+    if (target)
+        text_render_layer = UI_TEXT_LAYER_WIN;
+    else
+        text_render_layer = UI_TEXT_LAYER_BKG;
 }
 
 // set position of overlayed window
@@ -189,7 +192,9 @@ void vm_overlay_move_to(SCRIPT_CTX * THIS, UBYTE pos_x, UBYTE pos_y, BYTE speed)
 // set autoscroll parameters
 void vm_overlay_set_scroll(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE color) VM_CALL {
     THIS;
-    text_scroll_addr = GetWinAddr() + (y << 5) + x;
+    text_scroll_layer = UI_TEXT_LAYER_WIN;
+    text_scroll_x = x;
+    text_scroll_y = y;
     text_scroll_width = w; text_scroll_height = h;
     text_scroll_fill = (color) ? ui_white_tile : ui_black_tile;
 }
@@ -204,9 +209,7 @@ void vm_overlay_clear(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBY
     } else {
 #ifdef CGB
         if (_is_CGB) {
-            VBK_REG = VBK_ATTRIBUTES;
-            fill_win_rect(x, y, w, h, overlay_priority | (text_palette & 0x07u));
-            VBK_REG = VBK_TILES;
+            fill_win_rect_attributes(x, y, w, h, overlay_priority | (text_palette & 0x07u));
         }
 #endif
         fill_win_rect(x, y, w, h, ((color) ? ui_white_tile : ui_black_tile));
@@ -217,7 +220,7 @@ void vm_overlay_clear(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBY
 // shows overlay
 void vm_overlay_show(SCRIPT_CTX * THIS, UBYTE pos_x, UBYTE pos_y, UBYTE color, UBYTE options) VM_CALL {
     THIS;
-    if ((pos_x < 20u) && (pos_y < 18u)) vm_overlay_clear(THIS, 0, 0, 20u - pos_x, 18u - pos_y, color, options);
+    if ((pos_x < DEVICE_SCREEN_WIDTH) && (pos_y < DEVICE_SCREEN_HEIGHT)) vm_overlay_clear(THIS, 0, 0, DEVICE_SCREEN_WIDTH - pos_x, DEVICE_SCREEN_HEIGHT - pos_y, color, options);
     ui_set_pos(pos_x << 3, pos_y << 3);
 }
 
@@ -236,7 +239,7 @@ void vm_set_font(SCRIPT_CTX * THIS, UBYTE font_index) VM_CALL {
 
 void vm_overlay_scroll(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE color) VM_CALL {
     THIS;
-    UBYTE * base_addr = GetWinAddr() + (y << 5) + x;
+    UBYTE * base_addr = get_win_xy_addr(x, y);
 #ifdef CGB
     if (_is_CGB) {
         VBK_REG = VBK_ATTRIBUTES;
@@ -247,16 +250,28 @@ void vm_overlay_scroll(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UB
     scroll_rect(base_addr, w, h, ((color) ? ui_white_tile : ui_black_tile));
 }
 
-void set_xy_win_submap(const UBYTE * source, UBYTE bank, UBYTE width, UBYTE x, UBYTE y, UBYTE w, UBYTE h) OLDCALL;
+void set_xy_win_submap(const UBYTE * source, UBYTE bank, UBYTE image_tile_width, UBYTE x, UBYTE y, UBYTE w, UBYTE h) NONBANKED
+{
+    UBYTE _save = CURRENT_BANK;
+    SWITCH_ROM(bank);
+    set_win_submap(x, y, w, h, source, image_tile_width);
+    SWITCH_ROM(_save);
+}
+
+void set_xy_win_submap_attributes(const UBYTE * source, UBYTE bank, UBYTE image_tile_width, UBYTE x, UBYTE y, UBYTE w, UBYTE h) NONBANKED
+{
+    UBYTE _save = CURRENT_BANK;
+    SWITCH_ROM(bank);
+    set_win_submap_attributes(x, y, w, h, source, image_tile_width);
+    SWITCH_ROM(_save);
+}
 
 void vm_overlay_set_submap(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE scene_x, UBYTE scene_y) VM_CALL {
     THIS;
     UWORD offset = (scene_y * image_tile_width) + scene_x;
 #ifdef CGB
     if (_is_CGB) {
-        VBK_REG = VBK_ATTRIBUTES;
-        set_xy_win_submap(image_attr_ptr + offset, image_attr_bank, image_tile_width, x, y, w, h);
-        VBK_REG = VBK_TILES;
+        set_xy_win_submap_attributes(image_attr_ptr + offset, image_attr_bank, image_tile_width, x, y, w, h);
     }
 #endif
     set_xy_win_submap(image_ptr + offset, image_bank, image_tile_width, x, y, w, h);
@@ -267,9 +282,7 @@ void vm_overlay_set_submap_ex(SCRIPT_CTX * THIS, INT16 params_idx) VM_CALL {
     UWORD offset = (params->scene_y * image_tile_width) + params->scene_x;
 #ifdef CGB
     if (_is_CGB) {
-        VBK_REG = VBK_ATTRIBUTES;
-        set_xy_win_submap(image_attr_ptr + offset, image_attr_bank, image_tile_width, params->x, params->y, params->w, params->h);
-        VBK_REG = VBK_TILES;
+        set_xy_win_submap_attributes(image_attr_ptr + offset, image_attr_bank, image_tile_width, params->x, params->y, params->w, params->h);
     }
 #endif
     set_xy_win_submap(image_ptr + offset, image_bank, image_tile_width, params->x, params->y, params->w, params->h);

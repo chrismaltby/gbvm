@@ -147,7 +147,16 @@ void vm_poll(SCRIPT_CTX * THIS, INT16 idx, INT16 res, UBYTE event_mask) VM_CALL 
 
 void vm_set_sprite_mode(SCRIPT_CTX * THIS, UBYTE mode) VM_CALL {
     THIS;
-    if (mode) SPRITES_8x16; else SPRITES_8x8;
+    if (mode)
+    {
+        sprite_mode = sprites_8x16;
+        SPRITES_8x16;
+    }
+    else
+    {
+        sprite_mode = sprites_8x8;
+        SPRITES_8x8;
+    }
 }
 
 void vm_replace_tile_xy(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE tileset_bank, const tileset_t * tileset, INT16 idx_start_tile) VM_CALL {
