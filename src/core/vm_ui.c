@@ -202,19 +202,35 @@ void vm_overlay_set_scroll(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h
 // clears overlay window
 void vm_overlay_clear(SCRIPT_CTX * THIS, UBYTE x, UBYTE y, UBYTE w, UBYTE h, UBYTE color, UBYTE options) VM_CALL {
     THIS;
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    ui_clear_x = x;
+    ui_clear_y = y;
+    ui_clear_width = w;
+    ui_clear_height = h;
+    ui_clear_color = color;
+    ui_clear_options = options;
+#endif
     text_bkg_fill = (color) ? TEXT_BKG_FILL_W : TEXT_BKG_FILL_B;
     if (options & UI_DRAW_FRAME) {
         ui_draw_frame(x, y, w, h);
         if (options & UI_AUTOSCROLL) vm_overlay_set_scroll(THIS, x + 1, y + 1, w - 2, h - 2, color);
     } else {
+#if REDIRECT_OVERLAY_UI_TO_BKG
+        if(ui_clear)
+            ui_repeat_clear(ui_clear_x, ui_clear_y);
+#elif DEVICE_SUPPORTS_WINDOW
 #ifdef CGB
         if (_is_CGB) {
             fill_win_rect_attributes(x, y, w, h, overlay_priority | (text_palette & 0x07u));
         }
 #endif
         fill_win_rect(x, y, w, h, ((color) ? ui_white_tile : ui_black_tile));
+#endif
         if (options & UI_AUTOSCROLL) vm_overlay_set_scroll(THIS, x, y, w, h, color);
     }
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    ui_clear = true; ui_set_map = false;
+#endif
 }
 
 // shows overlay
@@ -254,7 +270,14 @@ void set_xy_win_submap(const UBYTE * source, UBYTE bank, UBYTE image_tile_width,
 {
     UBYTE _save = CURRENT_BANK;
     SWITCH_ROM(bank);
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    UBYTE tx = translated_x(x);
+    UBYTE ty = translated_y(y);
+    UWORD offset = ((ty-y) * image_tile_width) + tx-x;
+    set_bkg_submap(tx, ty, w, h, source - offset, image_tile_width);
+#elif DEVICE_SUPPORTS_WINDOW
     set_win_submap(x, y, w, h, source, image_tile_width);
+#endif
     SWITCH_ROM(_save);
 }
 
@@ -262,7 +285,14 @@ void set_xy_win_submap_attributes(const UBYTE * source, UBYTE bank, UBYTE image_
 {
     UBYTE _save = CURRENT_BANK;
     SWITCH_ROM(bank);
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    UBYTE tx = translated_x(x);
+    UBYTE ty = translated_y(y);
+    UWORD offset = ((ty-y) * image_tile_width) + tx-x;
+    set_bkg_submap_attributes(tx, ty, w, h, source - offset, image_tile_width);
+#elif DEVICE_SUPPORTS_WINDOW
     set_win_submap_attributes(x, y, w, h, source, image_tile_width);
+#endif
     SWITCH_ROM(_save);
 }
 
@@ -299,14 +329,30 @@ void vm_overlay_set_map(SCRIPT_CTX * THIS, INT16 idx, INT16 x_idx, INT16 y_idx, 
         ReadBankedFarPtr(&tilemap, (void *)&(background->cgb_tilemap_attr), bank);
         if (tilemap.bank) {
             VBK_REG = VBK_ATTRIBUTES;
+#if REDIRECT_OVERLAY_UI_TO_BKG
+            SetBankedBkgTiles(translated_x(x), translated_y(y), w, h, tilemap.ptr, tilemap.bank);
+#elif DEVICE_SUPPORTS_WINDOW
             SetBankedWinTiles(x, y, w, h, tilemap.ptr, tilemap.bank);
+#endif
             VBK_REG = VBK_TILES;
         }
     }
 #endif
     _map_tile_offset = *(INT16 *)(VM_REF_TO_PTR(idx));
     ReadBankedFarPtr(&tilemap, (void *)&(background->tilemap), bank);
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    SetBankedBkgTiles(translated_x(x), translated_y(y), w, h, tilemap.ptr, tilemap.bank);
+#elif DEVICE_SUPPORTS_WINDOW
     SetBankedWinTiles(x, y, w, h, tilemap.ptr, tilemap.bank);
+#endif
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    ui_set_map_x = x;
+    ui_set_map_y = y;
+    ui_set_map_tile_offset = _map_tile_offset;
+    ui_set_map_bank = bank;
+    ui_set_map_background = background;
+    ui_clear = false; ui_set_map = true;
+#endif
     _map_tile_offset = 0;
 }
 
