@@ -82,6 +82,105 @@ const UBYTE * text_sound_data;
 UBYTE overlay_priority;
 UBYTE text_palette;
 
+void ui_draw_frame(UBYTE x, UBYTE y, UBYTE width, UBYTE height) BANKED;
+#if REDIRECT_OVERLAY_UI_TO_BKG
+UBYTE ui_clear_x;
+UBYTE ui_clear_y;
+UBYTE ui_clear_width;
+UBYTE ui_clear_height;
+UBYTE ui_clear_color;
+UBYTE ui_clear_options;
+bool ui_clear;
+UBYTE ui_set_map_x;
+UBYTE ui_set_map_y;
+UBYTE ui_set_map_tile_offset;
+UBYTE ui_set_map_bank;
+const background_t* ui_set_map_background;
+bool ui_set_map;
+
+// Translate tile-X coordinate if rendering to BKG layer
+UBYTE translated_x(UBYTE x) NONBANKED
+{
+    x += (draw_scroll_x >> 3);
+    while(x >= DEVICE_SCREEN_BUFFER_WIDTH)
+        x -= DEVICE_SCREEN_BUFFER_WIDTH;
+    return (x + (win_dest_pos_x >> 3));
+}
+
+// Translate tile-Y coordinate if rendering to BKG layer
+UBYTE translated_y(UBYTE y) NONBANKED
+{
+    y += (draw_scroll_y >> 3);
+    while(y >= DEVICE_SCREEN_BUFFER_HEIGHT)
+        y -= DEVICE_SCREEN_BUFFER_HEIGHT;
+    return (y + (win_dest_pos_y >> 3));
+}
+
+void ui_repeat_clear(UBYTE x, UBYTE y) BANKED
+{
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    if (ui_clear_options & UI_DRAW_FRAME) {
+        ui_draw_frame(x, y, ui_clear_width, ui_clear_height);
+    } else {
+#ifdef CGB
+        if (_is_CGB) {
+            fill_bkg_rect_attributes(translated_x(x), translated_y(y), ui_clear_width, ui_clear_height, overlay_priority | (text_palette & 0x07u));
+        }
+#endif
+        fill_bkg_rect(translated_x(x), translated_y(y), ui_clear_width, ui_clear_height, ((ui_clear_color) ? ui_white_tile : ui_black_tile));
+    }
+#endif
+}
+
+void ui_repeat_set_map(UBYTE x, UBYTE y) BANKED
+{
+    far_ptr_t tilemap;
+    UBYTE w = ReadBankedUBYTE((void *)&(ui_set_map_background->width), ui_set_map_bank);
+    UBYTE h = ReadBankedUBYTE((void *)&(ui_set_map_background->height), ui_set_map_bank);
+#ifdef CGB
+    if (_is_CGB) {
+        ReadBankedFarPtr(&tilemap, (void *)&(ui_set_map_background->cgb_tilemap_attr), ui_set_map_bank);
+        if (tilemap.bank) {
+            VBK_REG = VBK_ATTRIBUTES;
+#if REDIRECT_OVERLAY_UI_TO_BKG
+            SetBankedBkgTiles(translated_x(x), translated_y(y), w, h, tilemap.ptr, tilemap.bank);
+#elif DEVICE_SUPPORTS_WINDOW
+            SetBankedWinTiles(x, y, w, h, tilemap.ptr, tilemap.bank);
+#endif
+            VBK_REG = VBK_TILES;
+        }
+    }
+#endif
+    _map_tile_offset = ui_set_map_tile_offset;
+    ReadBankedFarPtr(&tilemap, (void *)&(ui_set_map_background->tilemap), ui_set_map_bank);
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    SetBankedBkgTiles(translated_x(x), translated_y(y), w, h, tilemap.ptr, tilemap.bank);
+#elif DEVICE_SUPPORTS_WINDOW
+    SetBankedWinTiles(x, y, w, h, tilemap.ptr, tilemap.bank);
+#endif
+    _map_tile_offset = 0;
+}
+void ui_bkg_handle_reposition(UBYTE x, UBYTE y) BANKED
+{
+    if(y >= DEVICE_SCREEN_PX_HEIGHT)
+    {
+        // Overlay moved out of visible viewport - repaint level
+        scroll_repaint();
+    }
+    else if(x != win_dest_pos_x || y != win_dest_pos_y)
+    {
+        // Overlay moved into / re-positioned within visible viewport - repaint & repeat ops
+        scroll_repaint();
+        win_dest_pos_y = y;
+        win_dest_pos_x = x;
+        if(ui_clear)
+            ui_repeat_clear(ui_clear_x, ui_clear_y);
+        if(ui_set_map)
+            ui_repeat_set_map(ui_set_map_x, ui_set_map_y);
+    }
+}
+#endif // REDIRECT_OVERLAY_UI_TO_BKG
+
 static void goto_base_xy(void)
 {
     ui_dest_x = ui_base_x;
@@ -158,7 +257,8 @@ void ui_load_tiles(void) BANKED {
 void ui_draw_frame_row_cgb(void * dest, UBYTE tile, UBYTE width, UBYTE attr) OLDCALL;
 #endif
 
-void ui_draw_frame(UBYTE x, UBYTE y, UBYTE width, UBYTE height) BANKED {
+#if DEVICE_SUPPORTS_WINDOW
+static void ui_draw_frame_win(UBYTE x, UBYTE y, UBYTE width, UBYTE height) {
     if (height == 0) return;
 #ifdef CGB
     if (_is_CGB) {
@@ -193,6 +293,54 @@ void ui_draw_frame(UBYTE x, UBYTE y, UBYTE width, UBYTE height) BANKED {
     set_win_tile_xy(x, y + height-1, ui_frame_bl_tiles);
     fill_win_rect(x + 1, y + height-1, width - 2, 1, ui_frame_b_tiles);
     set_win_tile_xy(x + width-1, y + height-1, ui_frame_br_tiles);
+}
+#endif
+
+#if REDIRECT_OVERLAY_UI_TO_BKG
+static void ui_draw_frame_bkg(UBYTE x, UBYTE y, UBYTE width, UBYTE height) {
+    if (height == 0) return;
+#ifdef CGB
+    if (_is_CGB) {
+        UBYTE attr = overlay_priority | (text_palette & 0x07u);
+        ui_draw_frame_row_cgb(get_bkg_xy_addr(x, y), ui_frame_tl_tiles, width, attr);
+        if (--height == 0) return;
+        if (height > 1)
+            for (UBYTE i = height - 1; i != 0; i--) {
+                ui_draw_frame_row_cgb(get_bkg_xy_addr(x, y + i), ui_frame_l_tiles, width, attr);
+            }
+        ui_draw_frame_row_cgb(get_bkg_xy_addr(x, y + height), ui_frame_bl_tiles, width, attr);
+        return;
+    }
+#elif DEVICE_SUPPORTS_COLOR
+    UBYTE attr = overlay_priority | (text_palette & 0x07u);
+    fill_bkg_rect_attributes(x, y, width, height, attr);
+#endif
+    // Top edge
+    set_bkg_tile_xy(x, y, ui_frame_tl_tiles);
+    fill_bkg_rect(x + 1, y, width - 2, 1, ui_frame_t_tiles);
+    set_bkg_tile_xy(x + width-1, y, ui_frame_tr_tiles);
+    if (height > 2)
+    {
+        // Left edge
+        fill_bkg_rect(x, y + 1, 1, height-2, ui_frame_l_tiles);
+        // Inner
+        fill_bkg_rect(x + 1, y + 1, width - 2, height-2, ui_frame_bg_tiles);
+        // Right edge
+        fill_bkg_rect(x + width-1, y + 1, 1, height-2, ui_frame_r_tiles);
+    }
+    // Bottom edge
+    set_bkg_tile_xy(x, y + height-1, ui_frame_bl_tiles);
+    fill_bkg_rect(x + 1, y + height-1, width - 2, 1, ui_frame_b_tiles);
+    set_bkg_tile_xy(x + width-1, y + height-1, ui_frame_br_tiles);
+}
+#endif
+
+void ui_draw_frame(UBYTE x, UBYTE y, UBYTE width, UBYTE height) BANKED {
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    ui_draw_frame_bkg(translated_x(x), translated_y(y), width, height);
+#elif DEVICE_SUPPORTS_WINDOW
+    ui_draw_frame_win(x, y, width, height);
+#endif
 }
 
 inline void ui_load_tile(const UBYTE * tiledata, UBYTE bank) {
@@ -304,18 +452,38 @@ inline void ui_set_tile(UBYTE layer, UBYTE x, UBYTE y, UBYTE tile, UBYTE bank) {
     if (_is_CGB) {
         UBYTE bank_bitmask = bank ? 0x08u : 0x00;
         UBYTE attribute = overlay_priority | bank_bitmask | (text_palette & 0x07u);
+#if REDIRECT_OVERLAY_UI_TO_BKG
+        if(layer == UI_TEXT_LAYER_WIN)
+            set_bkg_attribute_xy(translated_x(x), translated_y(y), attribute);
+        else
+            set_bkg_attribute_xy(x, y, attribute);
+#elif DEVICE_SUPPORTS_WINDOW
         if(layer == UI_TEXT_LAYER_WIN)
             set_win_attribute_xy(x, y, attribute);
         else
             set_bkg_attribute_xy(x, y, attribute);
+#else
+        if(layer == UI_TEXT_LAYER_BKG)
+            set_bkg_attribute_xy(x, y, attribute);
+#endif
     }
 #else
     bank;
 #endif
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    if(layer == UI_TEXT_LAYER_WIN)
+        set_bkg_tile_xy(translated_x(x), translated_y(y), tile);
+    else
+        set_bkg_tile_xy(x, y, tile);
+#elif DEVICE_SUPPORTS_WINDOW
     if(layer == UI_TEXT_LAYER_WIN)
         set_win_tile_xy(x, y, tile);
     else
         set_bkg_tile_xy(x, y, tile);
+#else
+    if(layer == UI_TEXT_LAYER_BKG)
+        set_bkg_tile_xy(x, y, tile);
+#endif
 }
 
 UBYTE ui_draw_text_buffer_char(void) BANKED {
@@ -444,7 +612,19 @@ UBYTE ui_draw_text_buffer_char(void) BANKED {
 #if DEVICE_SUPPORTS_VRAM_READ
                 // new line and scroll the text area
                 if((ui_dest_y + 1) > (text_scroll_y + text_scroll_height-1)) {
-                    uint8_t* text_scroll_addr = (text_scroll_layer == UI_TEXT_LAYER_WIN) ? get_win_xy_addr(text_scroll_x, text_scroll_y) : get_bkg_xy_addr(text_scroll_x, text_scroll_y);
+                    uint8_t* text_scroll_addr;
+                    if(text_scroll_layer == UI_TEXT_LAYER_WIN)
+                    {
+#if REDIRECT_OVERLAY_UI_TO_BKG
+                        text_scroll_addr = get_bkg_xy_addr(translated_x(text_scroll_x), translated_y(text_scroll_y));
+#elif DEVICE_SUPPORTS_WINDOW
+                        text_scroll_addr = get_win_xy_addr(text_scroll_x, text_scroll_y);
+#endif
+                    }
+                    else
+                    {
+                        text_scroll_addr = get_bkg_xy_addr(text_scroll_x, text_scroll_y);
+                    }
                     scroll_rect(text_scroll_addr, text_scroll_width, text_scroll_height, text_scroll_fill);
 #ifdef CGB
                     if (_is_CGB) {
@@ -461,9 +641,16 @@ UBYTE ui_draw_text_buffer_char(void) BANKED {
                 // Without VRAM reads we cannot scroll. Clear scroll area instead
                 // new line and scroll the text area
                 if((ui_dest_y + 1) > (text_scroll_y + text_scroll_height-1)) {
+#if REDIRECT_OVERLAY_UI_TO_BKG
+                    fill_bkg_rect(translated_x(text_scroll_x), translated_y(text_scroll_y), text_scroll_width, text_scroll_height, text_scroll_fill);
+#ifdef CGB
+                    fill_bkg_rect_attributes(translated_x(text_scroll_x), translated_y(text_scroll_y), text_scroll_width, text_scroll_height, overlay_priority | (text_palette & 0x07u));
+#endif
+#elif DEVICE_SUPPORTS_WINDOW
                     fill_win_rect(text_scroll_x, text_scroll_y, text_scroll_width, text_scroll_height, text_scroll_fill);
 #ifdef CGB
                     fill_win_rect_attributes(text_scroll_x, text_scroll_y, text_scroll_width, text_scroll_height, overlay_priority | (text_palette & 0x07u));
+#endif
 #endif
                     // do new line and reset position to top of scroll window
                     goto_xy(ui_base_x, text_scroll_y);
@@ -537,12 +724,21 @@ UBYTE ui_run_menu(menu_item_t * start_item, UBYTE bank, UBYTE options, UBYTE cou
     MemcpyBanked(&current_menu_item, start_item + (current_index - 1u), sizeof(menu_item_t), bank);
 
     // draw menu cursor
+#if REDIRECT_OVERLAY_UI_TO_BKG
+#ifdef CGB
+    if (_is_CGB) {
+        set_bkg_attribute_xy(translated_x(current_menu_item.X), translated_y(current_menu_item.Y), overlay_priority | (text_palette & 0x07u));
+    }
+#endif
+    set_bkg_tile_xy(translated_x(current_menu_item.X), translated_y(current_menu_item.Y), ui_cursor_tile);
+#elif DEVICE_SUPPORTS_WINDOW
 #ifdef CGB
     if (_is_CGB) {
         set_win_attribute_xy(current_menu_item.X, current_menu_item.Y, overlay_priority | (text_palette & 0x07u));
     }
 #endif
     set_win_tile_xy(current_menu_item.X, current_menu_item.Y, ui_cursor_tile);
+#endif
 
     // menu loop
     while (TRUE) {
@@ -581,21 +777,39 @@ UBYTE ui_run_menu(menu_item_t * start_item, UBYTE bank, UBYTE options, UBYTE cou
         // update current index
         current_index = next_index;
         // erase old cursor
+#if REDIRECT_OVERLAY_UI_TO_BKG
+#ifdef CGB
+        if (_is_CGB) {
+            set_bkg_attribute_xy(translated_x(current_menu_item.X), translated_y(current_menu_item.Y), overlay_priority | (text_palette & 0x07u));
+        }
+#endif
+        set_bkg_tile_xy(translated_x(current_menu_item.X), translated_y(current_menu_item.Y), ui_bg_tile);
+#elif DEVICE_SUPPORTS_WINDOW
 #ifdef CGB
         if (_is_CGB) {
             set_win_attribute_xy(current_menu_item.X, current_menu_item.Y, overlay_priority | (text_palette & 0x07u));
         }
 #endif
         set_win_tile_xy(current_menu_item.X, current_menu_item.Y, ui_bg_tile);
+#endif
         // read menu data
         MemcpyBanked(&current_menu_item, start_item + current_index - 1u, sizeof(menu_item_t), bank);
         // put new cursor
+#if REDIRECT_OVERLAY_UI_TO_BKG
+#ifdef CGB
+        if (_is_CGB) {
+            set_bkg_attribute_xy(translated_x(current_menu_item.X), translated_y(current_menu_item.Y), overlay_priority | (text_palette & 0x07u));
+        }
+#endif
+        set_win_tile_xy(translated_x(current_menu_item.X), translated_y(current_menu_item.Y), ui_cursor_tile);
+#elif DEVICE_SUPPORTS_WINDOW
 #ifdef CGB
         if (_is_CGB) {
             set_win_attribute_xy(current_menu_item.X, current_menu_item.Y, overlay_priority | (text_palette & 0x07u));
         }
 #endif
         set_win_tile_xy(current_menu_item.X, current_menu_item.Y, ui_cursor_tile);
+#endif
         // reset next index
         next_index = 0;
     };

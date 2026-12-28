@@ -3,6 +3,8 @@
 
 #include <gbdk/platform.h>
 
+#include "system.h"
+#include "scroll.h"
 #include "gbs_types.h"
 #include "bankdata.h"
 
@@ -83,6 +85,29 @@ extern UBYTE overlay_priority;
 extern UBYTE text_palette;
 #endif
 
+#if REDIRECT_OVERLAY_UI_TO_BKG
+UBYTE translated_x(UBYTE x) NONBANKED;
+UBYTE translated_y(UBYTE x) NONBANKED;
+void ui_repeat_clear(UBYTE ui_x, UBYTE ui_y) BANKED;
+void ui_repeat_set_map(UBYTE x, UBYTE y) BANKED;
+void ui_bkg_handle_reposition(UBYTE x, UBYTE y) BANKED;
+// Set by VM_OVERLAY_CLEAR
+extern UBYTE ui_clear_x;
+extern UBYTE ui_clear_y;
+extern UBYTE ui_clear_width;
+extern UBYTE ui_clear_height;
+extern UBYTE ui_clear_color;
+extern UBYTE ui_clear_options;
+extern bool ui_clear;
+// Set by VM_OVERLAY_SET_MAP
+extern UBYTE ui_set_map_x;
+extern UBYTE ui_set_map_y;
+extern UBYTE ui_set_map_tile_offset;
+extern UBYTE ui_set_map_bank;
+extern const background_t* ui_set_map_background;
+extern bool ui_set_map;
+#endif
+
 void ui_init(void) BANKED;
 void ui_update(void) BANKED;
 
@@ -106,11 +131,17 @@ void ui_set_start_tile(UBYTE start_tile, UBYTE start_tile_bank) BANKED;
 void ui_run_modal(UBYTE wait_flags) BANKED;  // process UI until closed
 
 inline void ui_set_pos(UBYTE x, UBYTE y) {
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    ui_bkg_handle_reposition(x, y);
+#endif
     win_pos_y = win_dest_pos_y = y;
     win_pos_x = win_dest_pos_x = x;
 }
 
 inline void ui_move_to(UBYTE x, UBYTE y, BYTE speed) {
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    ui_bkg_handle_reposition(x, y);
+#endif
     win_dest_pos_y = y;
     win_dest_pos_x = x;
     if (speed == UI_SPEED_INSTANT) win_pos_y = y, win_pos_x = x; else win_speed = speed;

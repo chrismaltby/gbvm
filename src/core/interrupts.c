@@ -3,6 +3,7 @@
 #include <gbdk/platform.h>
 
 #include "interrupts.h"
+#include "system.h"
 
 #include "scroll.h"
 #include "parallax.h"
@@ -64,7 +65,11 @@ void fullscreen_LCD_isr(void) NONBANKED {
 }
 
 void VBL_isr(void) NONBANKED {
+#if REDIRECT_OVERLAY_UI_TO_BKG
+    // Never enable window layer for UI-on-BKG setting
+#elif DEVICE_SUPPORTS_WINDOW
     if ((WY_REG = win_pos_y) < MENU_CLOSED_Y) WX_REG = (win_pos_x + DEVICE_WINDOW_PX_OFFSET_X), SHOW_WIN; else WX_REG = 0, HIDE_WIN;
+#endif
     if (hide_sprites) HIDE_SPRITES; else SHOW_SPRITES;
     scroll_shadow_update();
 }

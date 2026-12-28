@@ -3,6 +3,10 @@
 
 #include <gbdk/platform.h>
 
+// Whether to redirect UI text meant for overlay layer to background layer
+// this is to allow overlay-UI to work on consoles with no window support (SMS/GG)
+#define REDIRECT_OVERLAY_UI_TO_BKG !DEVICE_SUPPORTS_WINDOW
+
 // System fields
 extern UBYTE _is_CGB;
 extern UBYTE _is_SGB;
